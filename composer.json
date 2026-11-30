@@ -2,6 +2,7 @@
     "name": "lexio/admin-bundle",
     "description": "Admin CRUD bundle for Symfony — provides listing, form context, fields, actions, menu, tabs, breadcrumbs, settings and a code generator.",
     "type": "symfony-bundle",
+    "keywords": ["symfony-ux"],
     "license": "MIT",
     "authors": [
         {
