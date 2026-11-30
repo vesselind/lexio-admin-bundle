@@ -75,6 +75,12 @@ abstract class UserController extends BaseCrudController
         return '@LexioAdmin/admin/user/profile.html.twig';
     }
 
+    /** Role assignment is limited to administrators; override to change the rule. */
+    protected function canManageRoles(): bool
+    {
+        return $this->isGranted('ROLE_ADMIN');
+    }
+
     #[Route('', name: 'admin.user.index')]
     public function index(ListingContext $listingContext): Response
     {
@@ -136,8 +142,11 @@ abstract class UserController extends BaseCrudController
             ->setEntityInstance($user)
             ->setFormType($this->getUserFormType())
             ->disableLocalesTab()
-            ->addTab(new Tab('tab.general', 'admin.user.update', ['id' => $user->getId()]))
-            ->addTab(new Tab('tab.roles', 'admin.user.roles', ['id' => $user->getId()]));
+            ->addTab(new Tab('tab.general', 'admin.user.update', ['id' => $user->getId()]));
+
+        if ($this->canManageRoles()) {
+            $formContext->addTab(new Tab('tab.roles', 'admin.user.roles', ['id' => $user->getId()]));
+        }
 
         return $this->renderUpdate($user, $formContext, $this->getUpdateTemplate());
     }
@@ -151,6 +160,10 @@ abstract class UserController extends BaseCrudController
     #[Route('/{id}/roles', name: 'admin.user.roles')]
     public function roles(int $id, Request $request): Response
     {
+        if (!$this->canManageRoles()) {
+            throw $this->createAccessDeniedException();
+        }
+
         $user = $this->findUser($id);
 
         if ($request->isMethod('POST')) {
