@@ -34,28 +34,36 @@ readonly class AdminBreadcrumbs
 
     public function forHome(): self
     {
+        // Items are translated here; translate: false stops the breadcrumbs renderer from translating them again.
         $this->breadcrumbs->addItem(
             $this->translator->trans('Home', [], $this->translationDomain),
-            $this->adminUrlGenerator->getHomeLink()
+            $this->adminUrlGenerator->getHomeLink(),
+            [],
+            false,
         );
 
         return $this;
     }
 
+    /** @param string $indexTitle Already translated title */
     public function forIndex(string $indexTitle): static
     {
         $this->forHome();
 
-        $this->breadcrumbs->addItem($indexTitle, $this->adminUrlGenerator->indexLink());
+        $this->breadcrumbs->addItem($indexTitle, $this->adminUrlGenerator->indexLink(), [], false);
 
         return $this;
     }
 
+    /**
+     * @param string $indexTitle Already translated title
+     * @param string $pageTitle Already translated title
+     */
     public function forPage(string $indexTitle, string $pageTitle): static
     {
         $this->forIndex($indexTitle);
 
-        $this->breadcrumbs->addItem($pageTitle);
+        $this->breadcrumbs->addItem($pageTitle, '', [], false);
 
         return $this;
     }
@@ -70,7 +78,9 @@ readonly class AdminBreadcrumbs
     {
         $this->breadcrumbs->addItem(
             $this->translator->trans($title, [], $this->translationDomain),
-            $this->urlGenerator->generate($route, $routeParams)
+            $this->urlGenerator->generate($route, $routeParams),
+            [],
+            false,
         );
 
         return $this;
