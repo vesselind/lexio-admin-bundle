@@ -24,44 +24,61 @@ class EntityAutoTranslator implements EntityAutoTranslatorInterface
     ) {
     }
 
-    public function translateFields(object $entity, string $currentLocale): void
+    public function translateFields(object $entity, string $currentLocale, ?array $fields = null): void
     {
         if (!$this->supports($currentLocale)) {
             return;
         }
 
-        $translatableLocales = $this->getTranslatableLocales($currentLocale);
-
         $this->entity          = $entity;
-        $this->entityManager->refresh($this->entity);
-        $defaultLocaleEntity   = clone $this->entity;
         $this->entityClassName = $entity::class;
 
         $translatableFields = $this->getTranslatableFields();
 
-        if (empty($translatableFields)) {
+        if ($fields !== null) {
+            $translatableFields = array_values(array_intersect($translatableFields, $fields));
+        }
+
+        if ($translatableFields === []) {
             return;
         }
+
+        $translatableLocales = $this->getTranslatableLocales($currentLocale);
+
+        $this->entityManager->refresh($this->entity);
+        $defaultLocaleEntity = clone $this->entity;
 
         $accessor = PropertyAccess::createPropertyAccessor();
 
         foreach ($translatableLocales as $locale) {
+            $translations = [];
+
             foreach ($translatableFields as $field) {
                 $defaultValue   = $accessor->getValue($defaultLocaleEntity, $field);
                 $translatedText = $this->performTranslation($defaultValue, $locale);
 
                 if ($translatedText) {
-                    $accessor->setValue($this->entity, $field, $translatedText);
-
-                    if (!method_exists($this->entity, 'setTranslatableLocale')) {
-                        throw new \LogicException('Translatable entities must provide setTranslatableLocale().');
-                    }
-
-                    $this->entity->setTranslatableLocale($locale);
+                    $translations[$field] = $translatedText;
                 }
             }
 
-            $this->entityManager->persist($this->entity);
+            if ($translations === []) {
+                continue;
+            }
+
+            if (!method_exists($this->entity, 'setTranslatableLocale')) {
+                throw new \LogicException('Translatable entities must provide setTranslatableLocale().');
+            }
+
+            // Load the target locale first: Gedmo writes every translatable field
+            // when the entity is flushed in a locale other than the one it was loaded in.
+            $this->entity->setTranslatableLocale($locale);
+            $this->entityManager->refresh($this->entity);
+
+            foreach ($translations as $field => $translatedText) {
+                $accessor->setValue($this->entity, $field, $translatedText);
+            }
+
             $this->entityManager->flush();
         }
     }
@@ -100,9 +117,6 @@ class EntityAutoTranslator implements EntityAutoTranslatorInterface
         if ($this->entityClassName === null || $this->entity === null) {
             return [];
         }
-
-        $meta = $this->entityManager->getClassMetadata($this->entityClassName);
-        $this->entityManager->getUnitOfWork()->computeChangeSet($meta, $this->entity);
 
         /** @var class-string $entityClassName */
         $entityClassName = $this->entityClassName;
