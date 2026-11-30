@@ -6,6 +6,8 @@ namespace Lexio\AdminBundle\EventSubscriber\SecurityLog;
 
 use Lexio\AdminBundle\Entity\SecurityLog;
 use Lexio\AdminBundle\Enum\SecurityEvents;
+use Lexio\AdminBundle\Event\Security\ApiKeyIssued;
+use Lexio\AdminBundle\Event\Security\ApiKeyRevoked;
 use Lexio\AdminBundle\Event\Security\ForgotPassword;
 use Lexio\AdminBundle\Event\Security\PasswordChanged;
 use Lexio\AdminBundle\Event\Security\UserHasRegistered;
@@ -156,6 +158,25 @@ final readonly class SecurityLogSubscriber implements EventSubscriberInterface
         $this->manager->flush();
     }
 
+    public function onApiKeyChange(ApiKeyIssued|ApiKeyRevoked $event): void
+    {
+        $request = $this->requestStack->getMainRequest();
+
+        if (!$request) {
+            return;
+        }
+
+        $eventEntity = new SecurityLog()
+            ->setIpAddress($request->getClientIp() ?? 'n/a')
+            ->setActingUser($event->actingUser)
+            ->setAffectedUser($event->affectedUser)
+            ->setType($event instanceof ApiKeyIssued ? SecurityEvents::API_KEY_ISSUED : SecurityEvents::API_KEY_REVOKED)
+            ->setUserAgent($request->headers->get('User-Agent', 'n/a'));
+
+        $this->manager->persist($eventEntity);
+        $this->manager->flush();
+    }
+
     public static function getSubscribedEvents(): array
     {
         return [
@@ -166,6 +187,8 @@ final readonly class SecurityLogSubscriber implements EventSubscriberInterface
             PasswordChanged::class => 'onPasswordChange',
             ForgotPassword::class => 'onForgotPassword',
             UserHasRegistered::class => 'onUserRegistered',
+            ApiKeyIssued::class => 'onApiKeyChange',
+            ApiKeyRevoked::class => 'onApiKeyChange',
         ];
     }
 }

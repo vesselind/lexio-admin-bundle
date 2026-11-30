@@ -49,4 +49,54 @@
 
         {{ form_end(passwordForm) }}
     </div>
+
+    {% block api_key_panel %}
+    {% if apiKey.manageable|default(false) %}
+    <turbo-frame id="profile-api-key">
+        <div class="card my-3">
+            <div class="card-header">
+                {{ 'admin.user.profile.api_key'|trans({}, 'admin') }}
+            </div>
+            <div class="card-body">
+                {% if apiKey.revealed %}
+                    <div class="alert alert-warning" role="alert">
+                        {{ 'admin.user.profile.api_key.revealed'|trans({}, 'admin') }}
+                    </div>
+                    <div class="input-group" {{ stimulus_controller('clipboard') }}>
+                        <input type="text" class="form-control font-monospace" readonly
+                               aria-label="{{ 'admin.user.profile.api_key'|trans({}, 'admin') }}"
+                               value="{{ apiKey.revealed }}" {{ stimulus_target('clipboard', 'source') }}>
+                        <button type="button" class="btn btn-outline-secondary" {{ stimulus_action('clipboard', 'copy') }}>
+                            {{ 'button.copy'|trans({}, 'admin') }}
+                        </button>
+                    </div>
+                {% elseif apiKey.active %}
+                    <p class="mb-0">{{ 'admin.user.profile.api_key.active'|trans({}, 'admin') }}</p>
+                {% else %}
+                    <p class="mb-0">{{ 'admin.user.profile.api_key.none'|trans({}, 'admin') }}</p>
+                {% endif %}
+            </div>
+
+            <div class="card-footer d-flex justify-content-end gap-2">
+                {% if apiKey.active %}
+                    <form method="post" action="{{ path('admin.user.profile.api_key') }}"
+                          data-turbo-confirm="{{ 'admin.user.profile.api_key.revoke_confirm'|trans({}, 'admin') }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('admin.user.profile.api_key') }}">
+                        <input type="hidden" name="operation" value="revoke">
+                        <button type="submit" class="btn btn-outline-danger">{{ 'button.revoke_api_key'|trans({}, 'admin') }}</button>
+                    </form>
+                {% endif %}
+                <form method="post" action="{{ path('admin.user.profile.api_key') }}"
+                      {% if apiKey.active %}data-turbo-confirm="{{ 'admin.user.profile.api_key.rotate_confirm'|trans({}, 'admin') }}"{% endif %}>
+                    <input type="hidden" name="_token" value="{{ csrf_token('admin.user.profile.api_key') }}">
+                    <input type="hidden" name="operation" value="issue">
+                    <button type="submit" class="btn btn-primary">
+                        {{ (apiKey.active ? 'button.rotate_api_key' : 'button.issue_api_key')|trans({}, 'admin') }}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </turbo-frame>
+    {% endif %}
+    {% endblock %}
 {% endblock %}

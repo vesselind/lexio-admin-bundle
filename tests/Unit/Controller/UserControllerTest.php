@@ -79,6 +79,26 @@ final class UserControllerTest extends TestCase
         }
     }
 
+    #[DataProvider('apiKeyOperations')]
+    public function test_profile_api_key_is_denied_without_the_api_key_module_or_capable_user(string $operation): void
+    {
+        $manager = $this->createMock(EntityManagerInterface::class);
+        $manager->expects($this->never())->method('flush');
+        $request = Request::create('/admin/user/profile/api-key', 'POST', ['operation' => $operation, '_token' => 'any']);
+        $controller = $this->controller($manager, $request, user: new UserControllerTestUser());
+
+        $this->expectException(AccessDeniedException::class);
+
+        $controller->profileApiKey($request);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function apiKeyOperations(): iterable
+    {
+        yield 'issue' => ['issue'];
+        yield 'revoke' => ['revoke'];
+    }
+
     #[DataProvider('roleRequestMethods')]
     public function test_roles_are_denied_without_role_management_permission(string $method): void
     {
