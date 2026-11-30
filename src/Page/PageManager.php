@@ -169,9 +169,15 @@ readonly class PageManager implements PageManagerInterface, PageAdministrationIn
         string $propertyName,
         string $locale,
     ): void {
-        $contentItem->setValue($this->getStringFieldValue($page, $propertyName));
+        $value   = $this->getStringFieldValue($page, $propertyName);
+        $changed = $contentItem->getId() === null || $contentItem->getValue() !== $value;
+
+        $contentItem->setValue($value);
         $this->manager->flush();
-        $this->autoTranslator->translateField($contentItem, 'value', $locale);
+
+        if ($changed) {
+            $this->autoTranslator->translateField($contentItem, 'value', $locale);
+        }
     }
 
     private function persistLocalizedField(
