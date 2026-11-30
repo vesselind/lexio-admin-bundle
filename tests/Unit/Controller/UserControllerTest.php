@@ -79,6 +79,27 @@ final class UserControllerTest extends TestCase
         }
     }
 
+    #[DataProvider('roleRequestMethods')]
+    public function test_roles_are_denied_without_role_management_permission(string $method): void
+    {
+        $manager = $this->createMock(EntityManagerInterface::class);
+        $manager->expects($this->never())->method('getRepository');
+        $manager->expects($this->never())->method('flush');
+        $request = Request::create('/admin/user/42/roles', $method, ['roles' => ['ROLE_ADMIN']]);
+        $controller = $this->controller($manager, $request, rolesAllowed: false);
+
+        $this->expectException(AccessDeniedException::class);
+
+        $controller->roles(42, $request);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function roleRequestMethods(): iterable
+    {
+        yield 'GET' => ['GET'];
+        yield 'POST' => ['POST'];
+    }
+
     #[DataProvider('submittedRoles')]
     public function test_roles_preserve_only_allowed_unique_strings_and_the_required_user_role(mixed $submitted, array $expected): void
     {
@@ -298,11 +319,19 @@ final class UserControllerTest extends TestCase
         ?Environment $twig = null,
         ?UserEntityInterface $user = null,
         ?UserPasswordHasherInterface $passwordHasher = null,
+        bool $rolesAllowed = true,
     ): UserController {
         $controller = new class(
             $this->createStub(UserInvitationInterface::class),
             $passwordHasher ?? $this->createStub(UserPasswordHasherInterface::class),
         ) extends UserController {
+            public bool $rolesAllowed = true;
+
+            protected function canManageRoles(): bool
+            {
+                return $this->rolesAllowed;
+            }
+
             public function getEntityFqcn(): string
             {
                 return UserEntityInterface::class;
@@ -380,6 +409,7 @@ final class UserControllerTest extends TestCase
                 ->addExtension(new ValidatorExtension(Validation::createValidator()))
                 ->getFormFactory());
         }
+        $controller->rolesAllowed = $rolesAllowed;
         $controller->setContainer($container);
 
         return $controller;
