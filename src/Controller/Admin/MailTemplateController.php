@@ -57,19 +57,11 @@ abstract class MailTemplateController extends BaseCrudController
             ->addColumn('Actions', (new DropdownActionsField())
             ->addAction(UpdateAction::new('admin.mail_template.update'))
             )
-            ->setFilter($this->mailFilter());
+            ->setFilter($this->mailFilter())
+            // Mail templates are created by code (mail:update-templates); admins only edit them.
+            ->setShowCreateButton(false);
 
         return $this->renderListing($listingContext);
-    }
-
-    #[Route('/create', name: 'admin.mail_template.create')]
-    public function create(Request $request, FormContext $formContext): Response
-    {
-        $entity = new MailTemplate();
-        $formContext->setEntityInstance($entity)
-            ->setFormType($this->mailFormType());
-
-        return $this->renderCreate($entity, $formContext);
     }
 
     #[Route('/bulk-delete', name: 'admin.mail_template.bulk_delete', methods: ['POST'])]

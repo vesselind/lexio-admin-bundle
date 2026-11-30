@@ -209,6 +209,46 @@ services:
             - { name: console.command, command: 'lexio:api-key:issue|app:api-key:issue' }
 ```
 
+### Self-service keys in the admin profile
+
+`Controller\Admin\UserController` adds an **API key** panel to the profile page and the
+`POST /profile/api-key` action (`admin.user.profile.api_key`, operations `issue` and `revoke`).
+Issuing (or rotating) renders the raw key once in the `profile-api-key` Turbo frame, with
+`Cache-Control: no-store`; it is never flashed, stored or logged. Revoking clears the hash. Both
+operations are CSRF-protected and dispatch `ApiKeyIssued` / `ApiKeyRevoked`, which the Security Log
+records as `api_key_issued` / `api_key_revoked`.
+
+The panel appears only when API key security is enabled, the user implements `ApiKeyUserInterface`,
+and the security checker grants `Security\ApiKeyPermission::MANAGE_OWN` with the user as subject.
+The bundle ships no voter for this attribute, so the feature stays hidden until the host grants it:
+
+```php
+/** @extends Voter<string, User> */
+final class ApiKeyManagementVoter extends Voter
+{
+    public function __construct(private readonly AccessDecisionManagerInterface $decisionManager)
+    {
+    }
+
+    protected function supports(string $attribute, mixed $subject): bool
+    {
+        return $attribute === ApiKeyPermission::MANAGE_OWN && $subject instanceof User;
+    }
+
+    protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
+    {
+        $user = $token->getUser();
+
+        return $user instanceof User
+            && $user->getUserIdentifier() === $subject->getUserIdentifier()
+            && $this->decisionManager->decide($token, ['ROLE_EDITOR']);
+    }
+}
+```
+
+Host templates that override `admin/user/profile.html.twig` can place or replace the panel through
+its `api_key_panel` block; the template receives an `apiKey` array (`manageable`, `active`, `revealed`).
+
 ## Migrating an existing host
 
 1. Replace shared API DTO, transformer, response, exception and service imports

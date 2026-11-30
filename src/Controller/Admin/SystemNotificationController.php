@@ -12,7 +12,6 @@ use Lexio\AdminBundle\AdminCore\Fields\DateTimeField;
 use Lexio\AdminBundle\AdminCore\Fields\DropdownActionsField;
 use Lexio\AdminBundle\AdminCore\Fields\IdField;
 use Lexio\AdminBundle\AdminCore\Fields\TitleField;
-use Lexio\AdminBundle\AdminCore\FormContext;
 use Lexio\AdminBundle\AdminCore\Listing\ListingContext;
 use Lexio\AdminBundle\Contract\Notification\NotificationEntityInterface;
 use Lexio\AdminBundle\Contract\Notification\NotificationUserInterface;
@@ -31,8 +30,6 @@ abstract class SystemNotificationController extends BaseCrudController
      * @return class-string
      */
     abstract public function getEntityFqcn(): string;
-
-    abstract public function notificationEntity(): NotificationEntityInterface;
 
     public function systemNotificationFilter(): SystemNotificationFilter
     {
@@ -69,29 +66,6 @@ abstract class SystemNotificationController extends BaseCrudController
         }
 
         $filter->userEmail = $this->currentNotificationUser()->getEmail();
-    }
-
-    #[Route('/create', name: 'admin.system_notification.create')]
-    public function create(Request $request, FormContext $formContext): Response
-    {
-        $entity = $this->notificationEntity();
-        $formContext->setEntityInstance($entity);
-
-        return $this->renderCreate($entity, $formContext);
-    }
-
-    #[Route('/{id}/update', name: 'admin.system_notification.update')]
-    public function update(int $id, FormContext $formContext): Response
-    {
-        $entity = $this->manager()->getRepository($this->getEntityFqcn())->find($id);
-
-        if (!$entity) {
-            throw $this->createNotFoundException();
-        }
-
-        $formContext->setEntityInstance($entity);
-
-        return $this->renderUpdate($entity, $formContext);
     }
 
     #[Route('/{id}/view', name: 'admin.system_notification.view')]

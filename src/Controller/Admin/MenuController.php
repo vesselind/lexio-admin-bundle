@@ -239,15 +239,20 @@ abstract class MenuController extends BaseController
     private function prepareBreadcrumbs(string $parentKey, ?string $currentKey = null, array $routeParameters = []): void
     {
         $this->breadcrumbs->forHome();
+        // Titles are translated here, so the breadcrumbs renderer must not translate them again.
         $this->breadcrumbs->getInstance()->addItem(
             $this->translate($parentKey),
             $this->generateUrl($this->routeForKey($parentKey)),
+            [],
+            false,
         );
 
         if (null !== $currentKey && $parentKey !== $currentKey) {
             $this->breadcrumbs->getInstance()->addItem(
                 $this->translate($currentKey),
                 $this->generateUrl($this->routeForKey($currentKey), $routeParameters),
+                [],
+                false,
             );
         }
     }

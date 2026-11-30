@@ -20,4 +20,7 @@ enum SecurityEvents: string
 
     case USER_REGISTERED = 'user_registered';
 
+    case API_KEY_ISSUED = 'api_key_issued';
+    case API_KEY_REVOKED = 'api_key_revoked';
+
 }

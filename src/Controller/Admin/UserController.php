@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Lexio\AdminBundle\Controller\Admin;
 
 use Lexio\AdminBundle\AdminCore\Bulk\BulkAction;
+use Lexio\AdminBundle\Api\Service\ApiKeyGenerator;
+use Lexio\AdminBundle\Contract\Api\ApiKeyUserInterface;
 use Lexio\AdminBundle\AdminCore\Bulk\BulkContext;
 use Lexio\AdminBundle\AdminCore\Fields\DropdownActionsField;
 use Lexio\AdminBundle\AdminCore\Fields\IdField;
@@ -16,8 +18,13 @@ use Lexio\AdminBundle\Contract\User\UserEntityInterface;
 use Lexio\AdminBundle\Contract\User\UserInvitationInterface;
 use Lexio\AdminBundle\Controller\BaseCrudController;
 use Lexio\AdminBundle\Enum\Flash;
+use Lexio\AdminBundle\Event\Security\ApiKeyIssued;
+use Lexio\AdminBundle\Event\Security\ApiKeyRevoked;
 use Lexio\AdminBundle\Filter\BaseFilter;
+use Lexio\AdminBundle\Security\ApiKeyPermission;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormError;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormTypeInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -73,6 +80,18 @@ abstract class UserController extends BaseCrudController
     protected function getProfileTemplate(): string
     {
         return '@LexioAdmin/admin/user/profile.html.twig';
+    }
+
+    /**
+     * Whether the user may manage their own API key from the profile.
+     *
+     * Requires the API key module and a host voter granting ApiKeyPermission::MANAGE_OWN.
+     */
+    protected function canManageApiKey(UserEntityInterface $user): bool
+    {
+        return $user instanceof ApiKeyUserInterface
+            && $this->container->has(ApiKeyGenerator::class)
+            && $this->isGranted(ApiKeyPermission::MANAGE_OWN, $user);
     }
 
     /** Role assignment is limited to administrators; override to change the rule. */
@@ -253,10 +272,93 @@ abstract class UserController extends BaseCrudController
             }
         }
 
+        return $this->renderProfile($user, $profileForm, $passwordForm);
+    }
+
+    /**
+     * Issues (or rotates) and revokes the current user's API key.
+     *
+     * The raw key is rendered once in this response and never stored, flashed or logged.
+     */
+    #[Route('/profile/api-key', name: 'admin.user.profile.api_key', methods: ['POST'])]
+    #[IsGranted('ROLE_USER')]
+    public function profileApiKey(Request $request): Response
+    {
+        $user = $this->getUser();
+
+        if (!$user instanceof UserEntityInterface || !$user instanceof ApiKeyUserInterface || !$this->canManageApiKey($user)) {
+            throw $this->createAccessDeniedException();
+        }
+
+        $token = $request->request->all()['_token'] ?? null;
+
+        if (!is_string($token) || !$this->isCsrfTokenValid('admin.user.profile.api_key', $token)) {
+            throw $this->createAccessDeniedException();
+        }
+
+        $revealedKey = null;
+        $identifier = $user->getUserIdentifier();
+
+        switch ($request->request->getString('operation')) {
+            case 'issue':
+                $revealedKey = $this->container->get(ApiKeyGenerator::class)->assign($user);
+                $this->manager()->flush();
+                $this->dispatchSecurityEvent(new ApiKeyIssued($identifier, $identifier));
+                break;
+            case 'revoke':
+                $user->setApiKeyHash(null);
+                $this->manager()->flush();
+                $this->dispatchSecurityEvent(new ApiKeyRevoked($identifier, $identifier));
+                break;
+            default:
+                throw new BadRequestHttpException();
+        }
+
+        $response = $this->renderProfile(
+            $user,
+            $this->createForm($this->getUserFormType(), $user, [
+                'action' => $this->generateUrl('admin.user.profile'),
+                'show_blocked' => false,
+                'translation_domain' => 'form',
+            ]),
+            $this->createForm($this->getPasswordFormType(), $user),
+            $revealedKey,
+        );
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
+    }
+
+    private function renderProfile(
+        UserEntityInterface $user,
+        FormInterface $profileForm,
+        FormInterface $passwordForm,
+        #[\SensitiveParameter] ?string $revealedApiKey = null,
+    ): Response {
         return $this->render($this->getProfileTemplate(), [
             'user' => $user,
             'profileForm' => $profileForm,
             'passwordForm' => $passwordForm,
+            'apiKey' => [
+                'manageable' => $this->canManageApiKey($user),
+                'active' => $user instanceof ApiKeyUserInterface && $user->getApiKeyHash() !== null,
+                'revealed' => $revealedApiKey,
+            ],
+        ]);
+    }
+
+    private function dispatchSecurityEvent(object $event): void
+    {
+        if ($this->container->has('event_dispatcher')) {
+            $this->container->get('event_dispatcher')->dispatch($event);
+        }
+    }
+
+    public static function getSubscribedServices(): array
+    {
+        return array_merge(parent::getSubscribedServices(), [
+            ApiKeyGenerator::class => '?' . ApiKeyGenerator::class,
+            'event_dispatcher' => '?' . EventDispatcherInterface::class,
         ]);
     }
 
