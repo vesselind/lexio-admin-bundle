@@ -58,15 +58,6 @@ abstract class PageController extends BaseCrudController
         return $this->renderListing($listingContext);
     }
 
-    #[Route('/create', name: 'admin.page.create')]
-    public function create(Request $request, FormContext $formContext): Response
-    {
-        $entity = new Page();
-        $formContext->setEntityInstance($entity);
-
-        return $this->renderCreate($entity, $formContext);
-    }
-
     #[Route('/bulk-delete', name: 'admin.page.bulk_delete', methods: ['POST'])]
     public function bulkDelete(BulkContext $bulkContext, Request $request): Response
     {
