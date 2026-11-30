@@ -14,10 +14,16 @@ use Lexio\AdminBundle\AdminCore\Listing\EntitySortabilityPropertiesResolver;
 use Lexio\AdminBundle\Contract\File\FileEntityInterface;
 use Lexio\AdminBundle\Controller\BaseController;
 use Lexio\AdminBundle\Enum\FileTypes;
+use Lexio\AdminBundle\Event\AdminLifecycle\AfterEntityPersisted;
+use Lexio\AdminBundle\Event\AdminLifecycle\AfterEntityUpdated;
+use Lexio\AdminBundle\Event\AdminLifecycle\BeforeEntityPersisted;
+use Lexio\AdminBundle\Event\AdminLifecycle\BeforeEntityUpdated;
 use Lexio\AdminBundle\File\FileManager;
 use Lexio\AdminBundle\File\FileValidator;
 use Lexio\AdminBundle\File\ImageCacheResolver;
 use Lexio\AdminBundle\Service\EntityFilterer;
+use Lexio\AdminBundle\Utils\EntityChangedFields;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -95,6 +101,11 @@ abstract class BaseApiController extends BaseController
         return $this->container->get(ValidatorInterface::class);
     }
 
+    protected function eventDispatcher(): EventDispatcherInterface
+    {
+        return $this->container->get('event_dispatcher');
+    }
+
     public static function getSubscribedServices(): array
     {
         return array_merge(parent::getSubscribedServices(), [
@@ -112,6 +123,7 @@ abstract class BaseApiController extends BaseController
             ImageCacheResolver::class => '?' . ImageCacheResolver::class,
             ValidatorInterface::class => '?' . ValidatorInterface::class,
             'security.authorization_checker' => '?' . AuthorizationCheckerInterface::class,
+            'event_dispatcher' => '?' . EventDispatcherInterface::class,
         ]);
     }
 
@@ -250,9 +262,14 @@ abstract class BaseApiController extends BaseController
             throw ApiValidationException::fromViolations($violations);
         }
 
+        $this->eventDispatcher()->dispatch(new BeforeEntityPersisted($mutatedEntity, $locale));
 
         $this->manager()->persist($mutatedEntity);
         $this->manager()->flush();
+
+        // Dispatch before refreshTranslation(): listeners such as the auto translator
+        // may leave the entity loaded in another locale.
+        $this->eventDispatcher()->dispatch(new AfterEntityPersisted($mutatedEntity, $locale));
         $this->refreshTranslation($mutatedEntity, $locale);
 
         $response = $this->viewResponse(
@@ -282,7 +299,12 @@ abstract class BaseApiController extends BaseController
             throw ApiValidationException::fromViolations($violations);
         }
 
+        $this->eventDispatcher()->dispatch(new BeforeEntityUpdated($mutatedEntity, $locale));
+
+        $changedFields = EntityChangedFields::resolve($this->manager(), $mutatedEntity);
         $this->manager()->flush();
+
+        $this->eventDispatcher()->dispatch(new AfterEntityUpdated($mutatedEntity, $locale, $changedFields));
         $this->refreshTranslation($mutatedEntity, $locale);
 
         return $this->viewResponse($mutatedEntity,
