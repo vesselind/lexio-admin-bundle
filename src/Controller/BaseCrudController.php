@@ -21,6 +21,7 @@ use Lexio\AdminBundle\Form\SeoType;
 use Lexio\AdminBundle\Filter\BaseFilter;
 use Lexio\AdminBundle\Service\EntityFilterer;
 use Lexio\AdminBundle\Utils\AdminUtils;
+use Lexio\AdminBundle\Utils\EntityChangedFields;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -191,12 +192,13 @@ abstract class BaseCrudController extends AbstractController
                 new BeforeEntityUpdated($entity, $formContext->getCurrentLocale())
             );
 
+            $changedFields = EntityChangedFields::resolve($this->manager(), $entity);
             $this->manager()->flush();
 
             $this->addFlash(Flash::SUCCESS->value, $this->translator()->trans('message.item_updated', [], $this->translationDomain()));
 
             $this->eventDispatcher()->dispatch(
-                new AfterEntityUpdated($entity, $formContext->getCurrentLocale())
+                new AfterEntityUpdated($entity, $formContext->getCurrentLocale(), $changedFields)
             );
 
             return $formContext->redirectOnSuccess();

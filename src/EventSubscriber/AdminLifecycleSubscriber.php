@@ -30,6 +30,6 @@ final readonly class AdminLifecycleSubscriber implements EventSubscriberInterfac
 
     public function onAfterEntityUpdated(AfterEntityUpdated $event): void
     {
-        $this->autoTranslator->translateFields($event->getEntity(), $event->getLocale());
+        $this->autoTranslator->translateFields($event->getEntity(), $event->getLocale(), $event->getChangedFields());
     }
 }

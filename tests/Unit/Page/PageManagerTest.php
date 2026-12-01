@@ -305,4 +305,53 @@ final class PageManagerTest extends TestCase
         self::assertInstanceOf(ContentItem::class, $title);
         self::assertSame('English title', $title->getValue());
     }
+
+    public function test_default_locale_updates_translate_only_changed_content_items(): void
+    {
+        $existingItems = [
+            'title' => $this->existingContentItem(1, 'title', ContentItemTypes::TEXT_INPUT, 'Ново заглавие'),
+            'seoDescription' => $this->existingContentItem(2, 'seoDescription', ContentItemTypes::TEXTAREA, 'Описание'),
+            'seoOgTitle' => $this->existingContentItem(3, 'seoOgTitle', ContentItemTypes::TEXTAREA, 'Стар OG'),
+            'seoOgDescription' => $this->existingContentItem(4, 'seoOgDescription', ContentItemTypes::TEXTAREA, null),
+            'icon' => $this->existingContentItem(5, 'icon', ContentItemTypes::ICON, 'mdi:home'),
+        ];
+
+        $pageRepository = $this->createStub(EntityRepository::class);
+        $pageRepository->method('findOneBy')->willReturn(new Page());
+        $contentItemRepository = $this->createStub(EntityRepository::class);
+        $contentItemRepository->method('findOneBy')->willReturnCallback(
+            static fn (array $criteria): ?ContentItem => $existingItems[$criteria['name']] ?? null,
+        );
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getRepository')->willReturnMap([
+            [Page::class, $pageRepository],
+            [ContentItem::class, $contentItemRepository],
+        ]);
+
+        $translatedFieldNames = [];
+        $autoTranslator = $this->createStub(EntityAutoTranslatorInterface::class);
+        $autoTranslator
+            ->method('translateField')
+            ->willReturnCallback(static function (ContentItem $item, string $field, string $locale) use (&$translatedFieldNames): bool {
+                self::assertSame(['value', 'bg'], [$field, $locale]);
+                $translatedFieldNames[] = $item->getName();
+
+                return true;
+            });
+
+        $page = (new IconPage())->setTitle('Ново заглавие')->setSeoDescription('Описание');
+        $page->setSeoOgTitle('Нов OG');
+        (new PageManager($entityManager, $autoTranslator, 'bg'))->createOrUpdatePage($page);
+
+        self::assertSame(['seoOgTitle'], $translatedFieldNames);
+        self::assertSame('Нов OG', $existingItems['seoOgTitle']->getValue());
+    }
+
+    private function existingContentItem(int $id, string $name, ContentItemTypes $type, ?string $value): ContentItem
+    {
+        $item = (new ContentItem())->setName($name)->setType($type)->setValue($value);
+        (new \ReflectionProperty(ContentItem::class, 'id'))->setValue($item, $id);
+
+        return $item;
+    }
 }
